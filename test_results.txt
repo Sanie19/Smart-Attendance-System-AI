@@ -1,0 +1,15 @@
+Synthetic risk model: 1500 training, 500 testing
+              precision    recall  f1-score   support
+
+       False       0.93      0.91      0.92       221
+        True       0.93      0.95      0.94       279
+
+    accuracy                           0.93       500
+   macro avg       0.93      0.93      0.93       500
+weighted avg       0.93      0.93      0.93       500
+
+PASS Haversine zero and 111m
+10 5 8 Normal attendance
+95 5 8 Suspicious attendance detected!
+10 5 45 Normal attendance
+Week 3 model: Normal attendance Suspicious attendance detected!

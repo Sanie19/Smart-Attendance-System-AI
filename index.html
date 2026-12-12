@@ -1,0 +1,776 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Smart Attendance System</title>
+
+    <style>
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            display: flex;
+            justify-content: center;
+            padding: 40px 15px;
+        }
+
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            width: 100%;
+            max-width: 450px;
+            box-shadow: 0 4px 15px #0001;
+        }
+
+        h2 {
+            text-align: center;
+            color: #1e3a5f;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #64748b;
+        }
+
+        label {
+            display: block;
+            margin-top: 20px;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        input, select, button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 8px;
+            box-sizing: border-box;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin-top: 20px;
+            font-weight: bold;
+        }
+
+        button.secondary {
+            background: white;
+            color: #2563eb;
+            border: 1px solid #2563eb;
+            margin-top: 10px;
+        }
+
+        .box {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            display: none;
+            line-height: 1.6;
+        }
+
+        .location-card {
+            background: #eff6ff;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+            display: none;
+        }
+
+        .location-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 0;
+            border-bottom: 1px solid #dbeafe;
+            font-size: 14px;
+        }
+
+        .location-row:last-child {
+            border-bottom: none;
+        }
+
+        #gpsinfo {
+            font-size: 13px;
+            color: #475569;
+        }
+
+        .risk-card {
+            background: #f8fafc;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 15px;
+            display: none;
+        }
+
+        #riskValue {
+            font-size: 30px;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+
+        .progress {
+            height: 12px;
+            background: #e2e8f0;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        #riskBar {
+            height: 100%;
+            width: 0%;
+            background: #dc2626;
+            transition: width 0.4s;
+        }
+
+        .small {
+            font-size: 12px;
+            color: #64748b;
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<div class="card">
+
+    <h2>Smart Attendance System</h2>
+
+    <p class="subtitle">
+        AI Classroom Attendance Verification
+    </p>
+
+    <label for="student">Student ID</label>
+
+    <input id="student"
+           placeholder="Try student1 or student2">
+
+    <label for="lecture">Lecture</label>
+
+    <select id="lecture"></select>
+
+    <label for="minutes">Time of arrival (demo)</label>
+
+    <select id="minutes">
+        <option value="5">5 minutes after lecture starts</option>
+        <option value="10">10 minutes after lecture starts</option>
+        <option value="15">15 minutes after lecture starts</option>
+        <option value="20">20 minutes after lecture starts</option>
+        <option value="45">45 minutes after lecture starts</option>
+    </select>
+
+    <label for="mode">Location mode</label>
+
+    <select id="mode" onchange="updateMode()">
+        <option value="demo">Simulated distance (demo)</option>
+        <option value="gps">Real browser location</option>
+    </select>
+
+    <div id="gpsSection" hidden>
+
+        <button class="secondary" onclick="getLocation()">
+            Get My Location
+        </button>
+
+        <p id="gpsinfo" role="status"></p>
+
+    </div>
+
+    <div id="demoDistance">
+
+        <label for="distance">Simulated distance</label>
+
+        <select id="distance">
+            <option value="10">10 meters</option>
+            <option value="50">50 meters</option>
+            <option value="95">95 meters</option>
+            <option value="200">200 meters</option>
+            <option value="3000">3000 meters</option>
+        </select>
+
+    </div>
+
+    <div class="location-card" id="locationCard">
+
+        <strong>Location Verification</strong>
+
+        <div class="location-row">
+            <span>Calculated distance</span>
+            <strong id="actualDistance">--</strong>
+        </div>
+
+        <div class="location-row">
+            <span>GPS accuracy</span>
+            <strong id="gpsAccuracy">--</strong>
+        </div>
+
+        <div class="location-row">
+            <span>Maximum allowed distance</span>
+            <strong>100 m</strong>
+        </div>
+
+        <div class="location-row">
+            <span>University</span>
+            <strong>SEEU Skopje</strong>
+        </div>
+
+    </div>
+
+    <button onclick="register()">
+        Register Attendance
+    </button>
+
+    <button class="secondary" onclick="showPercentage()">
+        Check My Attendance %
+    </button>
+
+    <div id="result" class="box" role="status"></div>
+
+    <div id="summary" class="box" role="status"></div>
+
+
+<div id="recoveryCard" class="location-card">
+
+    <strong>Attendance Recovery Plan</strong>
+
+    <div class="location-row">
+        <span>Remaining lectures</span>
+        <strong id="remainingLectures">--</strong>
+    </div>
+
+    <div class="location-row">
+        <span>Lectures you need to attend</span>
+        <strong id="neededLectures">--</strong>
+    </div>
+
+    <div class="location-row">
+        <span>Lectures you can miss</span>
+        <strong id="canMiss">--</strong>
+    </div>
+
+    <div class="location-row">
+        <span>Maximum possible attendance</span>
+        <strong id="maximumAttendance">--</strong>
+    </div>
+
+    <p id="recoveryMessage"></p>
+
+    <p class="small">
+        Mathematical calculation based on remaining lectures.
+        This is not an AI prediction.
+    </p>
+
+</div>
+
+
+
+    <div id="riskCard" class="risk-card">
+
+        <strong>Predicted Risk of Not Reaching 70% Attendance</strong>
+        
+        <p class="small">Logistic Regression</p>
+
+        <div id="riskValue">--</div>
+
+        <div class="progress">
+            <div id="riskBar"></div>
+        </div>
+
+        <p id="riskMessage"></p>
+
+        <p id="riskNote" class="small"></p>
+
+    </div>
+
+</div>
+
+<script>
+
+    let gps = null;
+
+    const result = document.getElementById("result");
+    const summary = document.getElementById("summary");
+
+
+    // ---------- Change location mode ----------
+
+    function updateMode() {
+
+        const mode = document.getElementById("mode").value;
+
+        document.getElementById("demoDistance").hidden =
+            mode === "gps";
+
+        document.getElementById("gpsSection").hidden =
+            mode !== "gps";
+
+        gps = null;
+
+        document.getElementById("gpsinfo").textContent = "";
+
+        document.getElementById("locationCard").style.display =
+            "none";
+
+        result.style.display = "none";
+
+    }
+
+
+    // ---------- Collect real GPS location ----------
+
+    function getLocation() {
+
+        gps = null;
+
+        const info = document.getElementById("gpsinfo");
+
+        document.getElementById("locationCard").style.display =
+            "none";
+
+        result.style.display = "none";
+
+        if (!navigator.geolocation) {
+
+            info.textContent = "Geolocation is not available.";
+            return;
+
+        }
+
+        info.textContent = "Getting your location...";
+
+        navigator.geolocation.getCurrentPosition(
+
+            function(position) {
+
+                gps = {
+                    latitude: position.coords.latitude,
+                    longitude: position.coords.longitude,
+                    accuracy: position.coords.accuracy
+                };
+
+                info.textContent =
+                    "Location collected successfully.";
+
+                document.getElementById("locationCard")
+                    .style.display = "block";
+
+                document.getElementById("actualDistance")
+                    .textContent = "Awaiting verification";
+
+                document.getElementById("gpsAccuracy")
+                    .textContent = gps.accuracy.toFixed(1) + " m";
+
+            },
+
+            function(error) {
+
+                info.textContent =
+                    "Location unavailable: " + error.message;
+
+            },
+
+            {
+                enableHighAccuracy: true,
+                maximumAge: 0,
+                timeout: 15000
+            }
+
+        );
+
+    }
+
+
+    // ---------- Display messages ----------
+
+    function show(box, text, color) {
+
+        box.style.display = "block";
+        box.textContent = text;
+        box.style.background = color;
+
+    }
+
+
+    // ---------- Display actual distance ----------
+
+    function showLocation(data) {
+
+        if (data.distance == null) return;
+
+        document.getElementById("locationCard")
+            .style.display = "block";
+
+        let distanceText = data.distance + " m";
+
+        if (data.distance >= 1000) {
+
+            distanceText +=
+                " (" + (data.distance / 1000).toFixed(2) + " km)";
+
+        }
+
+        document.getElementById("actualDistance")
+            .textContent = distanceText;
+
+        document.getElementById("gpsAccuracy")
+            .textContent = data.accuracy == null
+                ? "Simulated mode"
+                : Number(data.accuracy).toFixed(1) + " m";
+
+    }
+
+
+    // ---------- Attendance percentage ----------
+
+    function showSummary(s) {
+
+        let message =
+            `Attendance: ${s.attended} of ${s.held_lectures} held lectures. ` +
+            `Current attendance: ${s.percentage}%. ` +
+            `Required attendance: ${s.required}%. ` +
+            `Cancelled lectures are not counted. `;
+
+        if (s.meets_requirement) {
+
+            message += "You meet the attendance requirement.";
+
+        } else {
+
+            message += "You are below the attendance requirement.";
+
+        }
+
+        if (s.flagged) {
+
+            message += ` ${s.flagged} attempt(s) pending review.`;
+
+        }
+
+        show(
+            summary,
+            message,
+            s.meets_requirement ? "#dcfce7" : "#fee2e2"
+        );
+
+        showRecovery(s);
+        showRisk(s);
+
+    }
+
+
+    // ---------- Logistic Regression risk ----------
+
+
+function showRecovery(s) {
+
+    const r = s.recovery;
+    const card = document.getElementById("recoveryCard");
+
+    card.style.display = "none";
+
+    if (!r) return;
+
+    card.style.display = "block";
+
+    document.getElementById("remainingLectures")
+        .textContent = r.remaining_lectures;
+
+    document.getElementById("neededLectures")
+        .textContent = r.lectures_needed;
+
+    document.getElementById("canMiss")
+        .textContent = r.possible ? r.can_miss : "Not applicable";
+
+    document.getElementById("maximumAttendance")
+        .textContent = r.maximum_percentage + "%";
+
+    const message =
+        document.getElementById("recoveryMessage");
+
+    message.textContent = r.message;
+    message.style.fontWeight = "bold";
+
+    if (r.possible) {
+
+        card.style.background = "#dcfce7";
+        message.style.color = "#166534";
+
+    } else {
+
+        card.style.background = "#fee2e2";
+        message.style.color = "#dc2626";
+
+    }
+
+}
+
+
+    function showRisk(s) {
+
+        if (s.risk == null) return;
+
+        const risk = Number(s.risk);
+
+        document.getElementById("riskCard")
+            .style.display = "block";
+
+        document.getElementById("riskValue")
+            .textContent = risk.toFixed(1) + "%";
+
+        document.getElementById("riskBar")
+            .style.width = Math.max(0, Math.min(100, risk)) + "%";
+
+        const riskMessage =
+            document.getElementById("riskMessage");
+
+        const riskBar =
+            document.getElementById("riskBar");
+
+        if (risk >= 50) {
+
+            riskMessage.textContent =
+                "Warning: You may be at risk of falling below 70% attendance.";
+
+            riskMessage.style.color = "#dc2626";
+            riskBar.style.background = "#dc2626";
+
+        } else {
+
+            riskMessage.textContent =
+                "Lower predicted attendance risk.";
+
+            riskMessage.style.color = "#16a34a";
+            riskBar.style.background = "#16a34a";
+
+        }
+
+        document.getElementById("riskNote").textContent =
+            `Synthetic AI model. Assumes ${s.remaining_demo} remaining lectures.`;
+
+    }
+
+
+    // ---------- Load lectures ----------
+
+    async function loadLectures() {
+
+        const select = document.getElementById("lecture");
+
+        try {
+
+            const response = await fetch("/lectures");
+            const lectures = await response.json();
+
+            select.innerHTML = "";
+
+            lectures.forEach(lecture => {
+
+                const option = document.createElement("option");
+
+                option.value = lecture.id;
+
+                option.textContent =
+                    lecture.title +
+                    (lecture.cancelled ? " (cancelled)" : "");
+
+                select.appendChild(option);
+
+            });
+
+        } catch (error) {
+
+            select.innerHTML =
+                "<option>Could not load lectures</option>";
+
+        }
+
+    }
+
+
+    // ---------- Register attendance ----------
+
+   async function register() {
+
+    const student =
+        document.getElementById("student").value.trim();
+
+    const lectureId =
+        Number(document.getElementById("lecture").value);
+
+    const minutes =
+        Number(document.getElementById("minutes").value);
+
+    const distance =
+        Number(document.getElementById("distance").value);
+
+    const mode =
+        document.getElementById("mode").value;
+
+    summary.style.display = "none";
+
+    document.getElementById("riskCard")
+        .style.display = "none";
+
+    document.getElementById("recoveryCard")
+        .style.display = "none";
+
+    document.getElementById("locationCard")
+        .style.display = "none";
+
+    if (!student) {
+
+        show(result, "Please enter your Student ID.", "#fef3c7");
+        return;
+
+    }
+
+    if (mode === "gps" && !gps) {
+
+        show(result, "Get your location first.", "#fef3c7");
+        return;
+
+    }
+
+    show(result, "Checking attendance...", "#e0f2fe");
+
+    try {
+
+        const response = await fetch("/check-attendance", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+
+                student_id: student,
+                lecture_id: lectureId,
+                minutes: minutes,
+                mode: mode,
+                distance: distance,
+
+                ...(mode === "gps" ? gps : {})
+
+            })
+
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+
+            throw new Error(data.error || "Request failed");
+
+        }
+
+        showLocation(data);
+
+        if (data.status === "rejected") {
+
+            show(result, data.message, "#fee2e2");
+            return;
+
+        }
+
+        const flagged = data.status === "flagged";
+
+        show(
+            result,
+            data.message + " AI Analysis: " + data.ai_result,
+            flagged ? "#fef3c7" : "#dcfce7"
+        );
+
+        showSummary(data.summary);
+
+    } catch (error) {
+
+        show(
+            result,
+            "Error: " + error.message,
+            "#fee2e2"
+        );
+
+    }
+
+}
+
+
+    // ---------- Check attendance and risk ----------
+
+   async function showPercentage() {
+
+    const student =
+        document.getElementById("student").value.trim();
+
+    result.style.display = "none";
+    summary.style.display = "none";
+
+    document.getElementById("riskCard")
+        .style.display = "none";
+
+    document.getElementById("recoveryCard")
+        .style.display = "none";
+
+    document.getElementById("locationCard")
+        .style.display = "none";
+
+    if (!student) {
+
+        show(
+            summary,
+            "Please enter your Student ID.",
+            "#fef3c7"
+        );
+
+        return;
+
+    }
+
+    try {
+
+        const response = await fetch(
+            "/attendance-percentage/" +
+            encodeURIComponent(student)
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+
+            throw new Error(data.error || "Request failed");
+
+        }
+
+        showSummary(data);
+
+    } catch (error) {
+
+        show(
+            summary,
+            "Error: " + error.message,
+            "#fee2e2"
+        );
+
+    }
+
+}
+
+    loadLectures();
+    updateMode();
+
+</script>
+
+</body>
+</html>
