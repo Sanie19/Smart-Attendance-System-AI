@@ -155,9 +155,31 @@
     <input id="student"
            placeholder="Try student1 or student2">
 
+    <div id="manualLecture">
+
     <label for="lecture">Lecture</label>
 
     <select id="lecture"></select>
+
+</div>
+
+<div id="automaticLecture" class="location-card">
+
+    <strong>Automatically Detected Lecture</strong>
+
+    <h3 id="currentCourse">Checking timetable...</h3>
+
+    <p id="lectureTime"></p>
+
+    <p id="classroomName"></p>
+
+    <p id="enrollmentStatus"></p>
+
+    <p id="arrivalStatus"></p>
+
+</div>
+
+   <div id="manualTime">
 
     <label for="minutes">Time of arrival (demo)</label>
 
@@ -168,6 +190,8 @@
         <option value="20">20 minutes after lecture starts</option>
         <option value="45">45 minutes after lecture starts</option>
     </select>
+
+   </div>
 
     <label for="mode">Location mode</label>
 
@@ -296,7 +320,11 @@
 
 <script>
 
-    let gps = null;
+   const params = new URLSearchParams(window.location.search);
+   const classroomId = params.get("classroom");
+
+   let gps = null;
+    let detectedLecture = null;
 
     const result = document.getElementById("result");
     const summary = document.getElementById("summary");
@@ -328,67 +356,137 @@
 
     // ---------- Collect real GPS location ----------
 
-    function getLocation() {
+    let gpsWatchId = null;
+let gpsTimer = null;
 
-        gps = null;
+function getLocation() {
 
-        const info = document.getElementById("gpsinfo");
-
-        document.getElementById("locationCard").style.display =
-            "none";
-
-        result.style.display = "none";
-
-        if (!navigator.geolocation) {
-
-            info.textContent = "Geolocation is not available.";
-            return;
-
-        }
-
-        info.textContent = "Getting your location...";
-
-        navigator.geolocation.getCurrentPosition(
-
-            function(position) {
-
-                gps = {
-                    latitude: position.coords.latitude,
-                    longitude: position.coords.longitude,
-                    accuracy: position.coords.accuracy
-                };
-
-                info.textContent =
-                    "Location collected successfully.";
-
-                document.getElementById("locationCard")
-                    .style.display = "block";
-
-                document.getElementById("actualDistance")
-                    .textContent = "Awaiting verification";
-
-                document.getElementById("gpsAccuracy")
-                    .textContent = gps.accuracy.toFixed(1) + " m";
-
-            },
-
-            function(error) {
-
-                info.textContent =
-                    "Location unavailable: " + error.message;
-
-            },
-
-            {
-                enableHighAccuracy: true,
-                maximumAge: 0,
-                timeout: 15000
-            }
-
-        );
-
+    // Stop any previous GPS collection
+    if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
     }
 
+    clearTimeout(gpsTimer);
+
+    gps = null;
+
+    let bestPosition = null;
+    let readings = 0;
+
+    const info = document.getElementById("gpsinfo");
+
+    document.getElementById("locationCard")
+        .style.display = "none";
+
+    result.style.display = "none";
+
+    if (!navigator.geolocation) {
+        info.textContent = "Geolocation is not available.";
+        return;
+    }
+
+    info.textContent = "Collecting GPS readings...";
+
+    function stopCollection() {
+
+        if (gpsWatchId !== null) {
+            navigator.geolocation.clearWatch(gpsWatchId);
+            gpsWatchId = null;
+        }
+
+        clearTimeout(gpsTimer);
+    }
+
+    function finishCollection() {
+
+        stopCollection();
+
+        if (!bestPosition) {
+            info.textContent =
+                "No location collected. Please try again.";
+            return;
+        }
+
+        gps = bestPosition;
+
+        info.textContent =
+            "Location collected successfully. " +
+            readings + " GPS readings analyzed.";
+
+        document.getElementById("locationCard")
+            .style.display = "block";
+
+        document.getElementById("actualDistance")
+            .textContent = "Awaiting verification";
+
+        document.getElementById("gpsAccuracy")
+            .textContent = gps.accuracy.toFixed(1) + " m";
+
+        if (gps.accuracy > 50) {
+            info.textContent +=
+                " GPS accuracy is low. Please try again.";
+        }
+    }
+
+    gpsWatchId = navigator.geolocation.watchPosition(
+
+        function(position) {
+
+            readings++;
+
+            const currentPosition = {
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+                accuracy: position.coords.accuracy
+            };
+
+            if (
+                bestPosition === null ||
+                currentPosition.accuracy < bestPosition.accuracy
+            ) {
+                bestPosition = currentPosition;
+            }
+
+            info.textContent =
+                "Collecting GPS... Reading " + readings +
+                " | Best accuracy: " +
+                bestPosition.accuracy.toFixed(1) + " m";
+
+            // Stop early if accuracy is very good
+            if (bestPosition.accuracy <= 20) {
+                finishCollection();
+            }
+
+        },
+
+        function(error) {
+
+            if (error.code === 1) {
+
+                stopCollection();
+
+                info.textContent =
+                    "Location permission denied. Please enable GPS permissions.";
+
+            } else {
+
+                info.textContent =
+                    "Waiting for a better GPS signal...";
+
+            }
+        },
+
+        {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 15000
+        }
+    );
+
+    // Stop after a maximum of 20 seconds
+    gpsTimer = setTimeout(finishCollection, 20000);
+}
 
     // ---------- Display messages ----------
 
@@ -560,7 +658,95 @@ function showRecovery(s) {
     }
 
 
+    async function detectCurrentLecture() {
+
+    const student = document.getElementById("student")
+        .value.trim();
+
+    document.getElementById("automaticLecture")
+        .style.display = "block";
+
+    detectedLecture = null;
+
+    document.getElementById("currentCourse")
+        .textContent = "Checking timetable...";
+
+    document.getElementById("lectureTime").textContent = "";
+    document.getElementById("classroomName").textContent = "";
+    document.getElementById("arrivalStatus").textContent = "";
+    document.getElementById("enrollmentStatus").textContent = "";
+
+    try {
+
+        const query = new URLSearchParams({
+            classroom: classroomId,
+            student_id: student
+        });
+
+        const response = await fetch(
+            "/current-lecture?" + query.toString()
+        );
+
+        if (!response.ok) {
+            throw new Error("Could not check timetable.");
+        }
+
+        const data = await response.json();
+
+        if (data.lecture) {
+
+            detectedLecture = data.lecture;
+
+            document.getElementById("currentCourse")
+                .textContent = data.lecture.course_name;
+
+            document.getElementById("lectureTime")
+                .textContent =
+                    data.lecture.start_time + " - " +
+                    data.lecture.end_time;
+
+            document.getElementById("classroomName")
+                .textContent = "Classroom: " + classroomId;
+
+            document.getElementById("arrivalStatus")
+                .textContent =
+                    "Minutes after lecture started: " +
+                    data.lecture.minutes_late;
+
+        } else {
+
+            document.getElementById("currentCourse")
+                .textContent = "No active lecture";
+
+        }
+
+        const status = document.getElementById(
+            "enrollmentStatus"
+        );
+
+        status.textContent = data.message;
+
+        status.style.color =
+            data.status === "eligible"
+                ? "#16a34a"
+                : data.status === "lecture_found"
+                    ? "#475569"
+                    : "#dc2626";
+
+    } catch (error) {
+
+        document.getElementById("currentCourse")
+            .textContent = "Unable to load lecture";
+
+        document.getElementById("enrollmentStatus")
+            .textContent = error.message;
+
+    }
+}
+
+
     // ---------- Load lectures ----------
+
 
     async function loadLectures() {
 
@@ -653,17 +839,18 @@ function showRecovery(s) {
                 "Content-Type": "application/json"
             },
 
-            body: JSON.stringify({
+          body: JSON.stringify({
 
-                student_id: student,
-                lecture_id: lectureId,
-                minutes: minutes,
-                mode: mode,
-                distance: distance,
+             student_id: student,
+             lecture_id: lectureId,
+             minutes: minutes,
+              mode: mode,
+            distance: distance,
+         classroom_id: classroomId,
 
-                ...(mode === "gps" ? gps : {})
+            ...(mode === "gps" ? gps : {})
 
-            })
+              })
 
         });
 
@@ -767,8 +954,34 @@ function showRecovery(s) {
 
 }
 
-    loadLectures();
+   if (classroomId) {
+
+    document.getElementById("mode").value = "gps";
+    document.getElementById("mode").disabled = true;
+
+    document.getElementById("manualLecture").hidden = true;
+    document.getElementById("manualTime").hidden = true;
+
+    document.querySelector('button[onclick="register()"]')
+        .disabled = true;
+
     updateMode();
+
+    detectCurrentLecture();
+
+    getLocation();
+
+    document.getElementById("student")
+        .addEventListener("change", detectCurrentLecture);
+
+} else {
+
+    loadLectures();
+
+    updateMode();
+
+}
+    
 
 </script>
 

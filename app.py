@@ -6,6 +6,12 @@ from flask import Flask, request, jsonify, send_from_directory
 from aimodel import check_attendance
 from gpsmodel import distance_m, check_gps
 from riskmodel import predict_risk
+from schedule import (
+    init_schedule,
+    get_current_lecture,
+    is_enrolled
+)
+
 
 app = Flask(__name__, static_folder=None)
 
@@ -19,6 +25,7 @@ MAX_MINUTES_LATE = 15
 MAX_DISTANCE = 100
 MAX_GPS_ACCURACY = 50
 DEMO_REMAINING = 6
+CLASSROOM_ID = "SEEU-SKOPJE-01"
 
 
 # ---------- Database ----------
@@ -79,6 +86,8 @@ def init_db():
                        VALUES (?, ?)""",
                     (student, lec)
                 )
+
+    init_schedule(conn)
 
     conn.commit()
     conn.close()
@@ -216,6 +225,75 @@ def home():
     return send_from_directory(
         os.path.dirname(__file__), "index.html"
     )
+    
+@app.route("/current-lecture")
+def current_lecture():
+
+    classroom_id = request.args.get("classroom", "")
+    student_id = request.args.get("student_id", "").strip()
+
+    if classroom_id != CLASSROOM_ID:
+
+        return jsonify({
+            "status": "rejected",
+            "message": "Invalid classroom QR code."
+        })
+
+    conn = get_db()
+
+    lecture = get_current_lecture(
+        conn,
+        classroom_id
+    )
+
+    if lecture is None:
+
+        conn.close()
+
+        return jsonify({
+            "status": "rejected",
+            "message": "No active lecture in this classroom."
+        })
+
+    if not student_id:
+
+        conn.close()
+
+        return jsonify({
+            "status": "lecture_found",
+            "lecture": lecture,
+            "message": "Please enter your Student ID."
+        })
+
+    enrolled = is_enrolled(
+        conn,
+        student_id,
+        lecture["course_id"]
+    )
+
+    conn.close()
+
+    if not enrolled:
+
+        return jsonify({
+            "status": "rejected",
+            "lecture": lecture,
+            "message": "You are not registered for this subject."
+        })
+
+    if not lecture["within_allowed_time"]:
+
+        return jsonify({
+            "status": "rejected",
+            "lecture": lecture,
+            "message": "The 15-minute registration period has expired."
+        })
+
+    return jsonify({
+        "status": "eligible",
+        "lecture": lecture,
+        "message": "Enrollment verified. Continue with GPS verification."
+    })    
 
 
 @app.route("/lectures")
@@ -256,6 +334,17 @@ def check():
 
     lecture_id = data.get("lecture_id")
     mode = data.get("mode", "demo")
+    classroom_id = data.get("classroom_id")
+
+    # QR classroom verification
+    if mode == "gps":
+        if classroom_id != CLASSROOM_ID:
+            return jsonify({
+                "status": "rejected",
+                "message": "Please scan the classroom QR code."
+            })
+    
+    
 
     if not student_id:
 
