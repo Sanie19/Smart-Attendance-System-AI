@@ -10,10 +10,42 @@ from schedule import (
     init_schedule,
     get_current_lecture,
     is_enrolled
+    
 )
+from datetime import datetime
+from schedule import TIMEZONE
+import hmac
+from flask import Response
 
 
 app = Flask(__name__, static_folder=None)
+@app.before_request
+def protect_online_demo():
+
+    if os.getenv("RENDER") != "true":
+        return
+
+    password = os.getenv("DEMO_PASSWORD")
+
+    if not password:
+        return "Demo password not configured.", 503
+
+    auth = request.authorization
+
+    if (
+        auth
+        and auth.username == "demo"
+        and hmac.compare_digest(
+            auth.password or "", password
+        )
+    ):
+        return
+
+    return Response(
+        "Login required",
+        401,
+        {"WWW-Authenticate": 'Basic realm="Attendance Demo"'}
+    )
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "attendance.db")
 
@@ -587,6 +619,220 @@ def check():
         **location_details,
         "summary": calculate_percentage(student_id)
     })
+
+
+
+
+@app.route("/register-qr", methods=["POST"])
+def register_qr():
+
+    data = request.get_json() or {}
+
+    student_id = str(
+        data.get("student_id", "")
+    ).strip()
+
+    classroom_id = data.get("classroom_id")
+
+    def reject(message, **details):
+        return jsonify({
+            "status": "rejected",
+            "message": message,
+            **details
+        })
+
+    # 1. Verify classroom QR
+
+    if classroom_id != CLASSROOM_ID:
+        return reject("Invalid classroom QR code.")
+
+    if not student_id:
+        return reject("Please enter your Student ID.")
+
+    # 2. Validate GPS coordinates
+
+    try:
+        latitude = float(data.get("latitude"))
+        longitude = float(data.get("longitude"))
+        accuracy = float(data.get("accuracy"))
+
+        if not all(map(math.isfinite, (
+            latitude, longitude, accuracy
+        ))):
+            raise ValueError()
+
+        if not -90 <= latitude <= 90:
+            raise ValueError()
+
+        if not -180 <= longitude <= 180:
+            raise ValueError()
+
+        if accuracy < 0:
+            raise ValueError()
+
+    except (TypeError, ValueError):
+        return reject("Invalid GPS location.")
+
+    # 3. Calculate actual distance
+
+    distance = distance_m(
+        latitude,
+        longitude,
+        CLASS_LAT,
+        CLASS_LON
+    )
+
+    location_details = {
+        "distance": round(distance, 1),
+        "accuracy": accuracy
+    }
+
+    # 4. Detect lecture using server time
+
+    now = datetime.now(TIMEZONE)
+
+    conn = get_db()
+
+    try:
+
+        lecture = get_current_lecture(
+            conn, classroom_id, now
+        )
+
+        if lecture is None:
+            return reject(
+                "No active lecture.",
+                **location_details
+            )
+
+        # 5. Verify student enrollment
+
+        if not is_enrolled(
+            conn,
+            student_id,
+            lecture["course_id"]
+        ):
+            return reject(
+                "You are not enrolled in this subject.",
+                **location_details
+            )
+
+        # 6. Verify registration time
+
+        minutes = lecture["minutes_late"]
+
+        if not lecture["within_allowed_time"]:
+            return reject(
+                "More than 15 minutes late.",
+                **location_details
+            )
+
+        # 7. Verify GPS distance and accuracy
+
+        if distance - accuracy > MAX_DISTANCE:
+            return reject(
+                "Outside the allowed university area.",
+                **location_details
+            )
+
+        if (
+            accuracy > MAX_GPS_ACCURACY
+            or distance + accuracy > MAX_DISTANCE
+        ):
+            return reject(
+                "GPS location uncertain. Please retry.",
+                **location_details
+            )
+
+        if distance > MAX_DISTANCE:
+            return reject(
+                "Outside the allowed area.",
+                **location_details
+            )
+
+        # 8. AI verification using LOF
+
+        ai_result = check_gps(
+            distance,
+            minutes,
+            accuracy
+        )
+
+        status = (
+            "flagged"
+            if "Suspicious" in ai_result
+            else "registered"
+        )
+
+        session_date = now.date().isoformat()
+
+        # 9. Save attendance without duplicates
+
+        conn.execute("""
+            INSERT INTO scheduled_attendance (
+                student_id,
+                timetable_id,
+                session_date,
+                status,
+                distance,
+                accuracy,
+                minutes_late
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+
+            ON CONFLICT (
+                student_id,
+                timetable_id,
+                session_date
+            )
+            DO UPDATE SET
+                status = excluded.status,
+                distance = excluded.distance,
+                accuracy = excluded.accuracy,
+                minutes_late = excluded.minutes_late
+            WHERE scheduled_attendance.status
+                != 'registered'
+        """, (
+            student_id,
+            lecture["id"],
+            session_date,
+            status,
+            distance,
+            accuracy,
+            minutes
+        ))
+
+        status = conn.execute("""
+            SELECT status
+            FROM scheduled_attendance
+            WHERE student_id = ?
+            AND timetable_id = ?
+            AND session_date = ?
+        """, (
+            student_id,
+            lecture["id"],
+            session_date
+        )).fetchone()[0]
+
+        conn.commit()
+
+        if status == "flagged":
+            message = "Attendance flagged for review."
+        else:
+            message = "Attendance registered successfully!"
+
+        return jsonify({
+            "status": status,
+            "message": message,
+            "course": lecture["course_name"],
+            "date": session_date,
+            "minutes_late": minutes,
+            "ai_result": ai_result,
+            **location_details
+        })
+
+    finally:
+        conn.close()
 
 
 # ---------- Start application ----------

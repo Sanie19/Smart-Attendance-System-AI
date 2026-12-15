@@ -42,6 +42,20 @@ def init_schedule(conn):
             FOREIGN KEY (classroom_id) REFERENCES classrooms(id),
             FOREIGN KEY (course_id) REFERENCES courses(id)
         );
+        CREATE TABLE IF NOT EXISTS scheduled_attendance (
+        student_id TEXT NOT NULL,
+       timetable_id INTEGER NOT NULL,
+       session_date TEXT NOT NULL,
+       status TEXT NOT NULL,
+       distance REAL,
+       accuracy REAL,
+       minutes_late REAL,
+      PRIMARY KEY (
+        student_id,
+        timetable_id,
+        session_date
+    )
+);
     """)
 
     conn.executemany("""
@@ -81,14 +95,14 @@ def init_schedule(conn):
     ])
 
     conn.executemany("""
-        INSERT OR IGNORE INTO timetable
+        INSERT OR REPLACE INTO timetable
         (id, classroom_id, course_id,
          weekday, start_time, end_time)
         VALUES (?, ?, ?, ?, ?, ?)
     """, [
-        (1, CLASSROOM_ID, 1, 0, "08:00", "10:00"),
-        (2, CLASSROOM_ID, 2, 0, "10:00", "12:00"),
-        (3, CLASSROOM_ID, 3, 0, "12:00", "15:00")
+        (1, CLASSROOM_ID, 1, 1, "08:00", "10:00"),
+        (2, CLASSROOM_ID, 2, 1, "10:00", "12:00"),
+        (3, CLASSROOM_ID, 3, 1, "13:00", "15:00")
     ])
 
     conn.commit()

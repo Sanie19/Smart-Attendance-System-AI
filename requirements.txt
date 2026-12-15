@@ -4,3 +4,4 @@ scikit-learn
 qrcode[pil]
 tzdata
 
+gunicorn

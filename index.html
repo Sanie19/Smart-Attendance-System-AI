@@ -785,7 +785,120 @@ function showRecovery(s) {
 
     // ---------- Register attendance ----------
 
+
+async function registerQR() {
+
+    const student = document
+        .getElementById("student")
+        .value.trim();
+
+    if (!student) {
+        show(
+            result,
+            "Please enter your Student ID.",
+            "#fef3c7"
+        );
+        return;
+    }
+
+    if (!gps) {
+        show(
+            result,
+            "Please get your GPS location first.",
+            "#fef3c7"
+        );
+        return;
+    }
+
+    summary.style.display = "none";
+
+    document.getElementById("riskCard")
+        .style.display = "none";
+
+    document.getElementById("recoveryCard")
+        .style.display = "none";
+
+    show(
+        result,
+        "Verifying attendance...",
+        "#e0f2fe"
+    );
+
+    try {
+
+        const response = await fetch("/register-qr", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                student_id: student,
+                classroom_id: classroomId,
+                latitude: gps.latitude,
+                longitude: gps.longitude,
+                accuracy: gps.accuracy
+            })
+
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.error || "Registration failed."
+            );
+        }
+
+        showLocation(data);
+
+        if (data.status === "rejected") {
+
+            show(
+                result,
+                data.message,
+                "#fee2e2"
+            );
+
+            return;
+        }
+
+        const message =
+            data.message +
+            " Subject: " + data.course +
+            " | Date: " + data.date +
+            " | Arrival: " + data.minutes_late +
+            " minutes after start." +
+            " | AI Analysis: " + data.ai_result;
+
+        show(
+            result,
+            message,
+            data.status === "flagged"
+                ? "#fef3c7"
+                : "#dcfce7"
+        );
+
+    } catch (error) {
+
+        show(
+            result,
+            "Error: " + error.message,
+            "#fee2e2"
+        );
+
+    }
+}
+
+
    async function register() {
+
+   if (classroomId) {
+    await registerQR();
+    return;
+}
 
     const student =
         document.getElementById("student").value.trim();
@@ -963,7 +1076,7 @@ function showRecovery(s) {
     document.getElementById("manualTime").hidden = true;
 
     document.querySelector('button[onclick="register()"]')
-        .disabled = true;
+    .disabled = false;
 
     updateMode();
 
