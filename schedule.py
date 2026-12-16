@@ -100,12 +100,13 @@ def init_schedule(conn):
          weekday, start_time, end_time)
         VALUES (?, ?, ?, ?, ?, ?)
     """, [
-        (1, CLASSROOM_ID, 1, 1, "08:00", "10:00"),
-        (2, CLASSROOM_ID, 2, 1, "10:00", "12:00"),
-        (3, CLASSROOM_ID, 3, 1, "13:00", "15:00")
+        (1, CLASSROOM_ID, 1, 2, "09:30", "10:00"),
+        (2, CLASSROOM_ID, 2, 2, "10:00", "12:00"),
+        (3, CLASSROOM_ID, 3, 2, "12:00", "15:00")
     ])
 
     conn.commit()
+    
 
 
 def get_current_lecture(conn, classroom_id, now=None):

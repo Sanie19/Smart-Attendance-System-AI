@@ -15,7 +15,7 @@ conn.row_factory = sqlite3.Row
 init_schedule(conn)
 
 tests = [
-    ("student1", 8, 5),
+    ("student1", 9, 35),
     ("student1", 10, 7),
     ("student2", 10, 7),
     ("student3", 12, 10),
@@ -26,7 +26,7 @@ tests = [
 for student, hour, minute in tests:
 
     test_time = datetime(
-        2026, 12, 14,
+        2026, 12, 16,
         hour, minute,
         tzinfo=TIMEZONE
     )
