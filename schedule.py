@@ -100,9 +100,24 @@ def init_schedule(conn):
          weekday, start_time, end_time)
         VALUES (?, ?, ?, ?, ?, ?)
     """, [
+        # Monday
+        (4, CLASSROOM_ID, 1, 0, "08:00", "10:00"),
+        (5, CLASSROOM_ID, 2, 0, "10:00", "12:00"),
+
+        # Tuesday
+        (6, CLASSROOM_ID, 3, 1, "10:00", "12:00"),
+
+        # Wednesday
         (1, CLASSROOM_ID, 1, 2, "09:30", "10:00"),
         (2, CLASSROOM_ID, 2, 2, "10:00", "12:00"),
-        (3, CLASSROOM_ID, 3, 2, "12:00", "15:00")
+        (3, CLASSROOM_ID, 3, 2, "12:00", "15:00"),
+
+        # Thursday
+        (7, CLASSROOM_ID, 2, 3, "08:00", "10:00"),
+        (8, CLASSROOM_ID, 1, 3, "10:00", "12:00"),
+
+        # Friday
+        (9, CLASSROOM_ID, 3, 4, "10:00", "12:00")
     ])
 
     conn.commit()
